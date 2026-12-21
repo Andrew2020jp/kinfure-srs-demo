@@ -1,0 +1,20 @@
+name: Regression
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Test scheduling, progress and sync
+        run: node engine/regression_web.cjs
+      - uses: actions/upload-artifact@v6
+        with:
+          name: regression-results
+          path: logs/regression_web.json
+          if-no-files-found: error

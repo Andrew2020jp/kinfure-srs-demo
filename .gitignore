@@ -4,3 +4,7 @@ __pycache__/
 *.pdf
 *.png
 node_modules/
+/logs/regression_web.json
+/.ruff_cache/
+/test-results/
+/playwright-report/
