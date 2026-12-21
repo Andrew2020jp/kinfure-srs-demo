@@ -37,3 +37,51 @@ test('a wrong choice reveals the answer and stays on screen until Next', async (
   await expect(page.locator('.verdict')).toHaveCount(0);
   await expect(page.locator('.no b')).toHaveText(String(items[1].n).padStart(3, '0'));
 });
+
+// Use only the visible review queue, never the scheduler's internal state.
+async function checkReviewAt(page, time, expectedDue) {
+  await page.clock.setFixedTime(new Date(time + '+09:00'));
+  await page.reload();
+  const review = page.locator('[data-k="review"]');
+  await expect(review).toBeVisible();
+  const due = await review.isEnabled();
+  console.log(`${time} JST | ${items[0].w} | ${due ? 'due' : 'not due'}`);
+  expect(due, time).toBe(expectedDue);
+  await expect(review.locator('.cnt')).toHaveText(expectedDue ? '1語' : '0語');
+  if (expectedDue) {
+    await review.click();
+    await expect(page.locator('.opt')).toHaveCount(0);
+    await page.locator('#btnReveal').click();
+    await expect(page.locator('.ansline .w')).toHaveText(items[0].w);
+  }
+}
+
+// Both learners start with the same correct answer. Only their recall grade differs.
+for (const scenario of [
+  { name: 'remembered', grade: 'わかった', due: '2026-09-13' },
+  { name: 'forgotten', grade: 'わからない', due: '2026-09-08' },
+]) {
+  test(`midnight review schedule: ${scenario.name}`, async ({ page }, testInfo) => {
+    await page.locator('#opts').getByText(items[0].w, { exact: true }).click();
+    await expect(page.locator('#exp .hint')).toContainText('次回 2026-09-07');
+
+    await checkReviewAt(page, '2026-09-06T23:59:59', false);
+    await checkReviewAt(page, '2026-09-07T00:00:00', true);
+    await page.locator('#grade').getByText(scenario.grade, { exact: true }).click();
+
+    const hint = page.locator('#exp .hint');
+    await expect(hint).toContainText('次回 ' + scenario.due);
+    console.log(`${scenario.name} | ${await hint.innerText()}`);
+    await testInfo.attach('Review feedback', {
+      body: await page.locator('.card').screenshot(),
+      contentType: 'image/png',
+    });
+
+    await checkReviewAt(page, '2026-09-07T23:59:59', false);
+    await checkReviewAt(page, '2026-09-08T00:00:00', scenario.name === 'forgotten');
+    if (scenario.name === 'remembered') {
+      await checkReviewAt(page, '2026-09-12T23:59:59', false);
+      await checkReviewAt(page, '2026-09-13T00:00:00', true);
+    }
+  });
+}
