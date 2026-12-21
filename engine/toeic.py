@@ -533,5 +533,6 @@ s.add_argument("word")
 s.add_argument("page_id")
 s = add("pending-sync", cmd_pending_sync)
 s.add_argument("--limit", type=int, default=100)
-a = p.parse_args()
-a.func(a)
+if __name__ == "__main__":
+    a = p.parse_args()
+    a.func(a)
