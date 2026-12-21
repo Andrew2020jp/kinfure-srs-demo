@@ -2,6 +2,7 @@
 """TOEIC 単語 SRS engine — SQLite + SM-2. stdlib only."""
 import argparse
 import json
+import math
 import os
 import random
 import re
@@ -344,7 +345,7 @@ def cmd_due(a):
 def sm2(reps, ease, interval, q):
     """SuperMemo-2. q in 0..5; <3 = fail."""
     if q < 3:
-        return 0, max(1.3, ease - 0.20), 1, "relearning"
+        return 0, round(max(1.3, ease - 0.20), 3), 1, "relearning"
     ease = max(1.3, ease + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)))
     reps += 1
     if reps == 1:
@@ -352,8 +353,10 @@ def sm2(reps, ease, interval, q):
     elif reps == 2:
         interval = 6
     else:
-        interval = max(1, round(interval * ease))
-    return reps, ease, interval, ("learning" if reps < 3 else "review")
+        # Match the web app's Math.round for positive intervals, including .5.
+        interval = max(1, math.floor(interval * ease + 0.5))
+    # The web app stores ease to three decimals between reviews.
+    return reps, round(ease, 3), interval, ("learning" if reps < 3 else "review")
 
 def cmd_grade(a):
     c = conn()

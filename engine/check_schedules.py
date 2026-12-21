@@ -10,6 +10,11 @@ from toeic import SCHEMA, _grade_one
 
 START = "2026-09-06"
 WEB = Path(__file__).resolve().parents[1] / "tests" / "demo.cjs"
+# Pin the two rounding cases so matching mistakes in both engines still fail.
+EXPECTED = {
+    (2, 3, 3, 4, 5, 3): [50, "2026-12-10"],
+    (2, 1, 1, 4, 4, 5, 5, 4): [53, "2026-12-15"],
+}
 
 
 def replay(db, grades):
@@ -29,9 +34,13 @@ def compare(db, histories, label):
     failures = 0
     for grades, web in zip(histories, json.loads(output), strict=True):
         for step, (js, py) in enumerate(zip(web, replay(db, grades), strict=True), 1):
-            if js != py or (step == 6 and grades == (2, 3, 3, 4, 5, 3)):
-                print(f"Grades {grades[:step]} | Web {js} | Python {py}")
-            if js != py:
+            prefix = grades[:step]
+            expected = EXPECTED.get(prefix)
+            if js != py or expected is not None:
+                print(f"Grades {prefix} | Web {js} | Python {py}")
+            if js != py or (expected is not None and js != expected):
+                if expected is not None:
+                    print(f"Expected {expected}")
                 failures += 1
                 break
     print(f"{len(histories) - failures}/{len(histories)} {label} match")
