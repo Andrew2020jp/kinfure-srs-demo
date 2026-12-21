@@ -11,8 +11,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Test scheduling, progress and sync
-        run: node engine/regression_web.cjs
+      - name: Build the public demo and run the regression suite
+        run: python3 engine/build_web.py --sample
+      - name: Verify that the published page matches the template and sample data
+        run: git diff --exit-code -- index.html
       - uses: actions/upload-artifact@v6
         with:
           name: regression-results

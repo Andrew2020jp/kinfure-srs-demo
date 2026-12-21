@@ -1,4 +1,4 @@
-// artifacts/_template.html のロジックを隔離実行する回帰テスト。
+// template/_template.html のロジックを隔離実行する回帰テスト。
 // codex が見つけた4件の欠陥が修正済みであることを確認する。
 // 由来: logs/app_review_20260906/reproduce_web.cjs (欠陥の存在を主張していたもの)
 const fs = require('node:fs');
@@ -9,7 +9,7 @@ process.env.TZ = 'Asia/Tokyo';
 
 const root = path.resolve(__dirname, '..');
 // テンプレートはブランド部分がプレースホルダのまま。JS を評価する前に埋める。
-const html = fs.readFileSync(path.join(root, 'artifacts/_template.html'), 'utf8')
+const html = fs.readFileSync(path.join(root, 'template/_template.html'), 'utf8')
   .replace(/__BOOK_TOTAL__/g, '1000')
   .replace(/__TITLE__|__BRAND__|__BADGE__/g, 'x');
 const cut = (from, to) => {
@@ -243,6 +243,7 @@ check('db の書き込みが失敗したらローカルへ退避する', async (
     results[name] = 'PASS'; pass++;
     console.log(`  ✓ ${name}`);
   }
+  fs.mkdirSync(path.join(root, 'logs'), { recursive: true });
   fs.writeFileSync(path.join(root, 'logs/regression_web.json'),
                    JSON.stringify(results, null, 2) + '\n');
   console.log(`\n${pass} 件すべて合格 (SQLite / ブラウザ状態は変更していません)`);

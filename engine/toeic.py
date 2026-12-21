@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """TOEIC 単語 SRS engine — SQLite + SM-2. stdlib only."""
-import argparse, json, os, random, re, sqlite3, sys
+import argparse
+import json
+import os
+import random
+import re
+import sqlite3
+import sys
 from datetime import date, datetime, timedelta, timezone
 
 JST = timezone(timedelta(hours=9))
@@ -49,8 +55,10 @@ def today():   return datetime.now(JST).date()
 def now_iso(): return datetime.now(JST).isoformat(timespec="seconds")
 
 def conn():
-    c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
-    c.execute("PRAGMA foreign_keys=ON"); return c
+    c = sqlite3.connect(DB)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA foreign_keys=ON")
+    return c
 
 MIGRATIONS = [
     ("phrase",        "ALTER TABLE words ADD COLUMN phrase TEXT"),
@@ -69,7 +77,8 @@ def cmd_migrate(a):
     done = []
     for col, ddl in MIGRATIONS:
         if col not in have:
-            c.execute(ddl); done.append(col)
+            c.execute(ddl)
+            done.append(col)
     # word の UNIQUE を (word, source) に張り替える。
     ddl = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='words'").fetchone()[0]
     if "UNIQUE(word, source)" not in ddl:
@@ -99,12 +108,15 @@ def cmd_migrate(a):
     print("added columns: " + (", ".join(done) if done else "(none, already current)"))
 
 def cmd_init(a):
-    c = conn(); c.executescript(SCHEMA); c.commit()
+    c = conn()
+    c.executescript(SCHEMA)
+    c.commit()
     print(f"initialized {DB}")
 
 def cmd_seed(a):
     rows = json.load(open(a.file, encoding="utf-8"))
-    c = conn(); n = skip = 0
+    c = conn()
+    n = skip = 0
     for w in rows:
         try:
             cur = c.execute(
@@ -121,7 +133,8 @@ def cmd_seed(a):
             n += 1
         except sqlite3.IntegrityError:
             skip += 1
-    c.commit(); print(f"seeded {n}, skipped {skip} (dup)")
+    c.commit()
+    print(f"seeded {n}, skipped {skip} (dup)")
 
 def _pick(c, limit_review, limit_new, include_extra=False):
     """主線は教材 (source='book') のみ。自作の extra は明示的に指定しない限り出さない。"""
@@ -166,7 +179,10 @@ def cmd_session(a):
 
 def cmd_progress(a):
     c = conn()
-    g = lambda q, *p: c.execute(q, p).fetchone()[0]
+
+    def g(q, *p):
+        return c.execute(q, p).fetchone()[0]
+
     total   = g("SELECT count(*) FROM words WHERE source='book'")
     studied = g("SELECT count(*) FROM words w JOIN srs s ON s.word_id=w.id"
                 " WHERE w.source='book' AND s.status!='new'")
@@ -259,11 +275,13 @@ def cmd_quiz(a):
     for r in [dict(x) for x in list(new) + list(rev)][: a.n or None]:
         cloze, surface, kept = cloze_from(r["phrase"] or "", r["phrase_masked"] or "", r["word"])
         if not cloze:
-            skipped.append(r["word"]); continue
+            skipped.append(r["word"])
+            continue
         rnd = random.Random(f"{r['word']}:{today()}")
         same = [w for w in pool if w["word"] != r["word"] and _pos_head(w["pos"]) == _pos_head(r["pos"])]
         other = [w for w in pool if w["word"] != r["word"] and _pos_head(w["pos"]) != _pos_head(r["pos"])]
-        rnd.shuffle(same); rnd.shuffle(other)
+        rnd.shuffle(same)
+        rnd.shuffle(other)
         distract = (same + other)[:3]
         opts = distract + [{"word": r["word"], "pos": r["pos"],
                             "meaning_ja": r["meaning_ja"], "meaning_zh": r["meaning_zh"]}]
@@ -308,7 +326,8 @@ def cmd_export_web(a):
     print(json.dumps({"quota": DAILY_NEW, "items": out}, ensure_ascii=False, separators=(",", ":")))
 
 def cmd_today(a):
-    c = conn(); rev, new = _pick(c, a.review, a.new)
+    c = conn()
+    rev, new = _pick(c, a.review, a.new)
     out = {"date": today().isoformat(),
            "review": [dict(r) for r in rev], "new": [dict(r) for r in new]}
     print(json.dumps(out, ensure_ascii=False, indent=2 if not a.compact else None))
@@ -318,7 +337,8 @@ def cmd_due(a):
     t = today().isoformat()
     rows = c.execute("SELECT w.word,s.due_date,s.status,s.interval_days,s.ease FROM words w JOIN srs s ON s.word_id=w.id"
                      " WHERE s.due_date<=? ORDER BY s.due_date LIMIT ?", (t, a.limit)).fetchall()
-    for r in rows: print(f"{r['word']:<16} due={r['due_date']} status={r['status']:<8} ivl={r['interval_days']}d ease={r['ease']:.2f}")
+    for r in rows:
+        print(f"{r['word']:<16} due={r['due_date']} status={r['status']:<8} ivl={r['interval_days']}d ease={r['ease']:.2f}")
     print(f"-- {len(rows)} due")
 
 def sm2(reps, ease, interval, q):
@@ -327,16 +347,20 @@ def sm2(reps, ease, interval, q):
         return 0, max(1.3, ease - 0.20), 1, "relearning"
     ease = max(1.3, ease + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)))
     reps += 1
-    if   reps == 1: interval = 1
-    elif reps == 2: interval = 6
-    else:           interval = max(1, round(interval * ease))
+    if reps == 1:
+        interval = 1
+    elif reps == 2:
+        interval = 6
+    else:
+        interval = max(1, round(interval * ease))
     return reps, ease, interval, ("learning" if reps < 3 else "review")
 
 def cmd_grade(a):
     c = conn()
     r = c.execute("SELECT w.id,w.word,s.reps,s.ease,s.interval_days,s.lapses FROM words w JOIN srs s ON s.word_id=w.id"
                   " WHERE lower(w.word)=lower(?)", (a.word,)).fetchone()
-    if not r: sys.exit(f"unknown word: {a.word}")
+    if not r:
+        sys.exit(f"unknown word: {a.word}")
     before = r["interval_days"]
     reps, ease, ivl, status = sm2(r["reps"], r["ease"], r["interval_days"], a.quality)
     lapses = r["lapses"] + (1 if a.quality < 3 else 0)
@@ -389,9 +413,11 @@ def cmd_sync(a):
     for n, q in pairs:
         row = c.execute("SELECT id,word FROM words WHERE source='book' AND book_order=?", (n,)).fetchone()
         if not row:
-            unknown.append(n); continue
+            unknown.append(n)
+            continue
         if c.execute("SELECT 1 FROM sync_log WHERE code_date=? AND word_id=?", (on_date, row["id"])).fetchone():
-            dup.append(row["word"]); continue
+            dup.append(row["word"])
+            continue
         res = _grade_one(c, row["id"], q, on_date)
         c.execute("INSERT INTO sync_log(code_date,word_id,quality,applied_at) VALUES(?,?,?,?)",
                   (on_date, row["id"], q, now_iso()))
@@ -421,8 +447,12 @@ def cmd_export_state(a):
         print(code)
 
 def cmd_stats(a):
-    c = conn(); t = today().isoformat()
-    g = lambda q, *p: c.execute(q, p).fetchone()[0]
+    c = conn()
+    t = today().isoformat()
+
+    def g(q, *p):
+        return c.execute(q, p).fetchone()[0]
+
     print(json.dumps({
         "total": g("SELECT count(*) FROM words"),
         "new": g("SELECT count(*) FROM srs WHERE status='new'"),
@@ -440,11 +470,14 @@ def cmd_add(a):
                     " VALUES(?,?,?,?,?,?,?,?,?)",
                     (a.word, a.pos, a.zh, a.ja, a.example, a.example_zh, a.part, a.tag, today().isoformat()))
     c.execute("INSERT INTO srs(word_id,due_date,status) VALUES(?,?,'new')", (cur.lastrowid, today().isoformat()))
-    c.commit(); print(f"added {a.word}")
+    c.commit()
+    print(f"added {a.word}")
 
 def cmd_set_notion(a):
-    c = conn(); c.execute("UPDATE words SET notion_page_id=? WHERE lower(word)=lower(?)", (a.page_id, a.word))
-    c.commit(); print(f"{a.word} -> {a.page_id}")
+    c = conn()
+    c.execute("UPDATE words SET notion_page_id=? WHERE lower(word)=lower(?)", (a.page_id, a.word))
+    c.commit()
+    print(f"{a.word} -> {a.page_id}")
 
 def cmd_pending_sync(a):
     c = conn()
@@ -456,11 +489,17 @@ def cmd_pending_sync(a):
 p = argparse.ArgumentParser(prog="toeic")
 sub = p.add_subparsers(required=True)
 def add(name, fn, **kw):
-    s = sub.add_parser(name); s.set_defaults(func=fn); return s
+    s = sub.add_parser(name)
+    s.set_defaults(func=fn)
+    return s
 add("init", cmd_init)
 add("migrate", cmd_migrate)
-s = add("seed", cmd_seed); s.add_argument("file")
-s = add("today", cmd_today); s.add_argument("--review", type=int, default=10); s.add_argument("--new", type=int, default=5); s.add_argument("--compact", action="store_true")
+s = add("seed", cmd_seed)
+s.add_argument("file")
+s = add("today", cmd_today)
+s.add_argument("--review", type=int, default=10)
+s.add_argument("--new", type=int, default=5)
+s.add_argument("--compact", action="store_true")
 s = add("session", cmd_session)
 s.add_argument("--review", type=int, default=20)
 s.add_argument("--extra", type=int, default=0, help="ノルマを超えて追加で出す新出語数")
@@ -469,20 +508,30 @@ s.add_argument("--include-extra", dest="include_extra", action="store_true",
 s.add_argument("--compact", action="store_true")
 add("progress", cmd_progress)
 add("export-web", cmd_export_web)
-s = add("sync", cmd_sync); s.add_argument("code")
-s = add("export-state", cmd_export_state); s.add_argument("--json", action="store_true")
+s = add("sync", cmd_sync)
+s.add_argument("code")
+s = add("export-state", cmd_export_state)
+s.add_argument("--json", action="store_true")
 s = add("quiz", cmd_quiz)
 s.add_argument("--n", type=int, default=0, help="出題数上限 (0=ノルマ全部)")
 s.add_argument("--review", type=int, default=20)
 s.add_argument("--extra", type=int, default=0)
 s.add_argument("--include-extra", dest="include_extra", action="store_true")
 s.add_argument("--compact", action="store_true")
-s = add("due", cmd_due); s.add_argument("--limit", type=int, default=50)
-s = add("grade", cmd_grade); s.add_argument("word"); s.add_argument("quality", type=int, choices=range(6))
+s = add("due", cmd_due)
+s.add_argument("--limit", type=int, default=50)
+s = add("grade", cmd_grade)
+s.add_argument("word")
+s.add_argument("quality", type=int, choices=range(6))
 add("stats", cmd_stats)
 s = add("add", cmd_add)
-for f in ("pos", "zh", "ja", "example", "example_zh", "part", "tag"): s.add_argument("--" + f.replace("_", "-"), dest=f)
+for f in ("pos", "zh", "ja", "example", "example_zh", "part", "tag"):
+    s.add_argument("--" + f.replace("_", "-"), dest=f)
 s.add_argument("word")
-s = add("set-notion-id", cmd_set_notion); s.add_argument("word"); s.add_argument("page_id")
-s = add("pending-sync", cmd_pending_sync); s.add_argument("--limit", type=int, default=100)
-a = p.parse_args(); a.func(a)
+s = add("set-notion-id", cmd_set_notion)
+s.add_argument("word")
+s.add_argument("page_id")
+s = add("pending-sync", cmd_pending_sync)
+s.add_argument("--limit", type=int, default=100)
+a = p.parse_args()
+a.func(a)

@@ -1,25 +1,35 @@
 #!/usr/bin/env python3
-"""artifacts/_template.html + 単語データ → HTML
+"""テンプレート + 単語データ → HTML
 
   python3 build_web.py            ローカルの単語データ → artifacts/kinfure.html
-  python3 build_web.py --sample   公開デモ: 自作 10 語 → demo/index.html
+  python3 build_web.py --sample   公開デモ: 自作 10 語 → index.html
 
 テンプレートは同じ。差し替えるのは単語データとブランド表記だけ。
 """
-import argparse, json, os, pathlib, re, subprocess, sys
-
-HERE = pathlib.Path(os.path.expanduser("~/EnglishLearning"))
-TPL  = HERE/"artifacts/_template.html"
-CLI  = HERE/"srs/toeic.py"
+import argparse
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--sample", action="store_true", help="公開デモ版を作る")
 a = ap.parse_args()
 
 if a.sample:
-    deck = (HERE/"demo/sample_deck.json").read_text(encoding="utf-8").strip()
-    out  = HERE/"demo/index.html"
+    root = pathlib.Path(__file__).resolve().parents[1]
+    TPL = root / "template/_template.html"
+    deck = (root / "sample/sample_deck.json").read_text(encoding="utf-8").strip()
+    out = root / "index.html"
+    test = root / "engine/regression_web.cjs"
 else:
+    HERE = pathlib.Path(os.path.expanduser("~/EnglishLearning"))
+    TPL = HERE / "artifacts/_template.html"
+    CLI = HERE / "srs/toeic.py"
+    test = HERE / "srs/regression_web.cjs"
     deck = subprocess.run([sys.executable, str(CLI), "export-web"],
                           capture_output=True, text=True, check=True).stdout.strip()
     out  = HERE/"artifacts/kinfure.html"
@@ -73,13 +83,17 @@ checks = {
 
 def _body(name):
     i = h.find(f"function {name}(")
-    if i < 0: return None
+    if i < 0:
+        return None
     d, j, started = 0, i, False
     while j < len(h):
-        if h[j] == "{": d += 1; started = True
+        if h[j] == "{":
+            d += 1
+            started = True
         elif h[j] == "}":
             d -= 1
-            if started and d == 0: return h[i:j+1]
+            if started and d == 0:
+                return h[i:j+1]
         j += 1
     return None
 
@@ -96,12 +110,14 @@ for k, v in checks.items():
 if not all(checks.values()):
     sys.exit("チェックに失敗しました")
 
-node = pathlib.Path(os.path.expanduser("~/.local/node/bin/node"))
-test = HERE/"srs/regression_web.cjs"
-if node.exists() and test.exists():
+node = shutil.which("node") if a.sample else os.path.expanduser("~/.local/node/bin/node")
+if node and pathlib.Path(node).is_file() and test.is_file():
     r = subprocess.run([str(node), str(test)], capture_output=True, text=True)
     print(r.stdout.rstrip())
     if r.returncode != 0:
-        print(r.stderr.rstrip()[:1500]); sys.exit("回帰テストに失敗しました")
+        print(r.stderr.rstrip()[:1500])
+        sys.exit("回帰テストに失敗しました")
 else:
+    if a.sample and os.environ.get("CI"):
+        sys.exit("CI では Node.js と regression_web.cjs が必要です")
     print("  ! 回帰テストをスキップ (node または regression_web.cjs が無い)")
